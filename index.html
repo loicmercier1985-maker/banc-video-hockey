@@ -629,7 +629,7 @@ button{cursor:pointer}
           <p class="muted" id="crInfo"></p>
           <button class="btn" id="crToBoard">Modifier le schéma sur le tableau</button>
           <div class="cr-how"><b>Comment faire</b>
-            <ol><li>Sur le tableau, en demi-glace, placez joueurs, adversaires et rondelle : c'est le départ.</li>
+            <ol><li>Sur le tableau, en demi-glace ou en pleine glace, placez joueurs, adversaires et rondelle : c'est le départ.</li>
             <li>Ouvrez l'animation (icône pellicule), ajoutez une étape et déplacez tout ce qui bouge en même temps.</li>
             <li>Répétez pour chaque étape. « + Variante d'ici » crée un autre scénario à partir de l'étape affichée.</li>
             <li>Revenez ici, remplissez la fiche et enregistrez.</li></ol></div>
@@ -1637,6 +1637,8 @@ const PRATIQUES=[{id:'p01',name:'Pratique 01',theme:"Vitesse d'exécution et sou
 
 /* préparation : pieds, tracés densifiés, longueurs */
 const trFt=([x,y])=>[100-x/6.1,y*85/520];
+/* largeur de glace d'un exercice : 100 pi (demi-glace) ou 200 pi (pleine glace, d.full; x du repère négatif au-delà de la ligne rouge) */
+const trFW=d=>d&&d.full?200:100;
 function trDense(p){if(p.length<3)return resample(p,.6);const o=[];
   for(let i=0;i<p.length-1;i++){const p0=p[i-1]||p[i],p1=p[i],p2=p[i+1],p3=p[i+2]||p2;
     for(let s=0;s<8;s++){const t=s/8,t2=t*t,t3=t2*t;o.push([0,1].map(j=>.5*(2*p1[j]+(-p0[j]+p2[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2+(-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3)))}}
@@ -1725,11 +1727,11 @@ function trDisc(c,a,R){const p=R.px(a.c),r=a.r*R.h;c.save();c.beginPath();c.arc(
 const trDrawA=(c,a,R)=>a.type==='disc'?trDisc(c,a,R):(DRAW[a.type]&&DRAW[a.type](c,a,R));
 function trRender(){const d=trDrill();if(!d||d.pause||!trOn())return;fit(trCv);const c=trCtx,W=trCv.width,H=trCv.height;
   c.fillStyle=RINKPAL.arena;c.fillRect(0,0,W,H);
-  const k=Math.min(W/100,H/85)*.97,ox=(W-100*k)/2,oy=(H-85*k)/2;
-  c.save();c.beginPath();c.rect(0,0,ox+100.5*k,H);c.clip();c.translate(ox,oy);c.scale(k,k);drawRinkFt(c);c.restore();
+  const FW=trFW(d),k=Math.min(W/FW,H/85)*.97,ox=(W-FW*k)/2,oy=(H-85*k)/2;
+  c.save();c.beginPath();c.rect(0,0,FW===100?ox+100.5*k:W,H);c.clip();c.translate(ox,oy);c.scale(k,k);drawRinkFt(c);c.restore();
   const px=p=>[ox+p[0]*k,oy+p[1]*k];
-  [20,42.5,65].forEach(y=>trTok(c,{k:'cone'},px([97.6,y]),k));
-  c.save();c.font=`600 ${Math.max(9,1.7*k)}px "IBM Plex Mono",monospace`;c.fillStyle='rgba(15,27,40,.55)';c.textAlign='right';c.textBaseline='middle';const lp=px([96,4.2]);c.fillText('AUTRE ÉQUIPE ▸',lp[0],lp[1]);c.restore();
+  if(FW===100){[20,42.5,65].forEach(y=>trTok(c,{k:'cone'},px([97.6,y]),k));
+  c.save();c.font=`600 ${Math.max(9,1.7*k)}px "IBM Plex Mono",monospace`;c.fillStyle='rgba(15,27,40,.55)';c.textAlign='right';c.textBaseline='middle';const lp=px([96,4.2]);c.fillText('AUTRE ÉQUIPE ▸',lp[0],lp[1]);c.restore()}
   const w=Math.max(1.6,.42*k);
   d.moves.forEach(m=>{const f=TR.rest?1:clamp((TR.t-m.t)/m.d,0,1);if(f<=0)return;const pts=trPartial(m,f).map(px);if(pts.length<2||dist(pts[0],pts[pts.length-1])<2)return;
     if(m.k==='shot')arrow(c,[pts[0],pts[pts.length-1]],{color:'#C8102E',w:w*1.1,head:true,kind:'double',outline:false});
@@ -1740,7 +1742,7 @@ function trRender(){const d=trDrill();if(!d||d.pause||!trOn())return;fit(trCv);c
   ord.forEach(t=>{let p=[t.fx,t.fy];
     if(!TR.rest)d.moves.forEach(m=>{if((m.w!==t.id&&m.pk!==t.id)||TR.t<m.t)return;p=trAt(m,clamp((TR.t-m.t)/m.d,0,1)).p;if(m.pk===t.id&&m.w)p=[p[0]-1.2,p[1]+1.2]});
     trTok(c,t,px(p),k)});
-  const R=mkR(ox,oy,100*k,85*k);TR.R=R;
+  const R=mkR(ox,oy,FW*k,85*k);TR.R=R;
   (TRS.annots[d.id]||[]).forEach(a=>trDrawA(c,a,R));if(TR.draft)trDrawA(c,TR.draft,R);
   const tt=TR.rest?d.total:TR.t;$('#trRange').value=Math.round(tt/d.total*1000);$('#trTime').textContent=tt.toFixed(1).replace('.',',')+' s'}
 
@@ -2191,7 +2193,7 @@ function hbSavesRender(){const l=hbList();const p=$('#hbPop');
   $$('[data-hbo]',p).forEach(b=>b.onclick=()=>{const s=hbList().find(x=>x.id===b.dataset.hbo);if(!s)return;hbSnap();hbLoad(s);hbChanged();p.hidden=true;toast('Tableau ouvert : '+s.name)});
   $$('[data-hbd]',p).forEach(b=>b.onclick=()=>armConfirm(b,()=>{hbStore(hbList().filter(x=>x.id!==b.dataset.hbd));hbSavesRender()},'?'));
   $$('[data-hbl]',p).forEach(b=>b.onclick=()=>{p.hidden=true;crFromBoard($('#hbName').value.trim(),b.dataset.hbl)});
-  $$('[data-hbol]',p).forEach(b=>b.onclick=()=>{const s=hbList().find(x=>x.id===b.dataset.hbol);if(!s)return;hbSnap();hbLoad(s);hbChanged();p.hidden=true;crFromBoard(s.name,'skills')});
+  $$('[data-hbol]',p).forEach(b=>b.onclick=()=>{const s=hbList().find(x=>x.id===b.dataset.hbol);if(!s)return;hbSnap();hbLoad(s);hbChanged();p.hidden=true;crFromBoard(s.name,'drills')});
   $('#hbNew').onclick=()=>{if(HB.items.length){hbSnap();HB.items=[];HB.anim=null;HB.step=0;HB.editing=null;hbChanged()}p.hidden=true}}
 /* ---------- plein écran (banc, tablette) ---------- */
 function hbFull(on){$('#app').classList.toggle('hb-full',on);
@@ -2225,10 +2227,9 @@ function crYtRow(val,first){const r=document.createElement('div');r.className='c
 function crYtRows(list){const box=$('#crYts');box.innerHTML='';(list.length?list:['']).forEach((u,i)=>box.appendChild(crYtRow(u,i===0)))}
 const crLines=v=>String(v||'').split('\n').map(x=>x.replace(/^\s*[-•\d.)]+\s*/,'').trim()).filter(Boolean);
 function crPreview(){const cv=$('#crCv');if(!cv)return;const info=$('#crInfo'),n=hbToks().length;
-  if(!n){const c=cv.getContext('2d');fit(cv);c.fillStyle=RINKPAL.arena;c.fillRect(0,0,cv.width,cv.height);info.textContent='Le tableau est vide : dessinez l\'exercice sur le tableau (demi-glace).';return}
-  if(!HB.half){drawDrillThumb(cv,{tokens:[],moves:[]});info.innerHTML='<b>Le tableau est en pleine glace.</b> Les fiches utilisent la demi-glace : passez en « Demi » sur le tableau.';return}
-  const d=Object.assign({id:'preview'},hbToDrill());trPrep(d);drawDrillThumb(cv,d);
-  const sc=HB.anim?HB.anim.scen.length:0;info.textContent=`${n} élément${n>1?'s':''} · ${hbN()} étape${hbN()>1?'s':''} d'animation${sc>1?` (scénario affiché : ${hbScen().name}; ${sc} scénarios gardés sur le tableau de l'exercice)`:''}.`}
+  if(!n){const c=cv.getContext('2d');fit(cv);c.fillStyle=RINKPAL.arena;c.fillRect(0,0,cv.width,cv.height);info.textContent='Le tableau est vide : dessinez l\'exercice sur le tableau (demi-glace ou pleine glace).';return}
+  const d=Object.assign({id:'preview'},hbToDrill());if(!HB.half)d.full=true;trPrep(d);drawDrillThumb(cv,d);
+  const sc=HB.anim?HB.anim.scen.length:0;info.textContent=`${HB.half?'Demi-glace':'Pleine glace'} · ${n} élément${n>1?'s':''} · ${hbN()} étape${hbN()>1?'s':''} d'animation${sc>1?` (scénario affiché : ${hbScen().name}; ${sc} scénarios gardés sur le tableau de l'exercice)`:''}.`}
 function crFill(def){const f=$('#crForm');const v=(n,x)=>{f.elements[n].value=x||''};
   v('title',def&&def.title);v('lib',def?def.lib:'drills');v('cat',def?def.cat:'collectif');f.elements.tag5.checked=!!(def&&def.tag==='5c4');v('dur',def?def.dur:'8 min');v('sub',def&&def.sub);
   v('org',def&&def.org);v('steps',def&&(def.steps||[]).join('\n'));v('points',def&&(def.points||[]).join('\n'));v('errs',def&&(def.errs||[]).join('\n'));v('prog',def&&def.prog);v('mat',def&&def.mat);
@@ -2236,7 +2237,6 @@ function crFill(def){const f=$('#crForm');const v=(n,x)=>{f.elements[n].value=x|
   $('#crMode').textContent=def?'Modification : '+def.title:'Nouvel exercice';const sv=$('#crSaved');if(sv&&!def)sv.hidden=true}
 function crSave(e){e.preventDefault();const f=$('#crForm'),g=n=>f.elements[n].value.trim();
   if(!g('title'))return toast('Donnez un titre à l\'exercice');if(!hbToks().length)return toast('Dessinez d\'abord l\'exercice sur le tableau');
-  if(!HB.half)return toast('Passez le tableau en demi-glace pour enregistrer l\'exercice');
   const yv=$$('#crYts .cr-ytin').map(i=>i.value.trim()).filter(Boolean),bad=yv.filter(u=>!crYt(u));
   if(bad.length)return toast('Lien YouTube non reconnu : '+bad[0].slice(0,60));
   const yids=[...new Set(yv.map(crYt))],yid=yids[0]||null;
@@ -2244,6 +2244,7 @@ function crSave(e){e.preventDefault();const f=$('#crForm'),g=n=>f.elements[n].va
   const def=Object.assign({id,lib:g('lib'),cat:g('cat'),dur:g('dur'),title:g('title'),sub:g('sub')||(g('lib')==='skills'?'Skill':'Exercice créé sur le tableau'),
     org:g('org'),steps:crLines(g('steps')),points:crLines(g('points')),prog:g('prog'),mat:g('mat'),yt:'hockey '+g('title'),
     board:{half:HB.half,items:clone(HB.items),anim:HB.anim?clone(HB.anim):null}},hbToDrill());
+  if(!HB.half)def.full=true;
   const er=crLines(g('errs'));if(er.length)def.errs=er;if(f.elements.tag5.checked)def.tag='5c4';
   if(yid){def.vids=yids.map((v,i)=>({id:v,title:yids.length>1?'Vidéo de référence '+(i+1):'Vidéo de référence',by:'YouTube'}));if(isFinite(ys)&&isFinite(ye)&&ye>ys)def.clip={id:yid,start:Math.round(ys),end:Math.round(ye),by:'YouTube'}}
   const i=MES.defs.findIndex(x=>x.id===id);if(i>=0)MES.defs[i]=def;else MES.defs.unshift(def);
@@ -2263,7 +2264,7 @@ function crList(){const box=$('#crMine');if(!box)return;
 function crFromBoard(title,lib){if(!hbToks().length&&!HB.items.length)return toast('Le tableau est vide : dessinez d\'abord l\'exercice');
   HB.editing=null;crFill(null);const f=$('#crForm');if(title)f.elements.title.value=title;if(lib){f.elements.lib.value=lib;if(lib==='skills')f.elements.cat.value='patin'}hbAnimUI();setMode('create');
   setTimeout(()=>{const t=$('#crTitle');t.focus();t.scrollIntoView({block:'center'})},60);
-  toast(HB.half?'Complétez la fiche, puis « Enregistrer dans la librairie »':'Passez le tableau en demi-glace avant d\'enregistrer')}
+  toast('Complétez la fiche, puis « Enregistrer dans la librairie »')}
 function crRender(){crPreview();crList()}
 function crInit(){mesLoad();mesSync();
   $('#crForm').addEventListener('submit',crSave);$('#crToBoard').onclick=()=>setMode('home');
@@ -2281,8 +2282,8 @@ async function libVidIds(){const ids=new Set();try{const db=await trDB();await n
   trMem.forEach(m=>{if(String(m.type).startsWith('video'))ids.add(m.drill)});return ids}
 const libHasYt=d=>!!(d.clip||trAllVids(d).length);
 function drawDrillThumb(cv,d){fit(cv);const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.fillStyle=RINKPAL.arena;c.fillRect(0,0,W,H);
-  const k=Math.min(W/100,H/85)*.96,ox=(W-100*k)/2,oy=(H-85*k)/2,px=p=>[ox+p[0]*k,oy+p[1]*k];
-  c.save();c.beginPath();c.rect(0,0,ox+100.6*k,H);c.clip();c.translate(ox,oy);c.scale(k,k);drawRinkFt(c);c.restore();
+  const FW=trFW(d),k=Math.min(W/FW,H/85)*.96,ox=(W-FW*k)/2,oy=(H-85*k)/2,px=p=>[ox+p[0]*k,oy+p[1]*k];
+  c.save();c.beginPath();c.rect(0,0,FW===100?ox+100.6*k:W,H);c.clip();c.translate(ox,oy);c.scale(k,k);drawRinkFt(c);c.restore();
   const w=Math.max(1.2,.42*k);d.moves.forEach(m=>drawPath(c,m.k,m.dense.map(px),TR_INK,w,k));
   [...d.tokens.filter(t=>t.k==='cone'),...d.tokens.filter(t=>t.k!=='cone'&&t.k!=='puck'),...d.tokens.filter(t=>t.k==='puck')].forEach(t=>trTok(c,t,px([t.fx,t.fy]),k))}
 function libCard({d,pi}){const cat=TR_CAT[d.cat];return `<article class="lib-card"><button class="lib-thumb" data-libb="${d.id}" title="Ouvrir sur le tableau" aria-label="Ouvrir « ${esc(d.title)} » sur le tableau"><canvas data-libth="${d.id}"></canvas><span class="lib-go"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Ouvrir sur le tableau</span></button>
@@ -2343,7 +2344,7 @@ function drillToBoard(d){const map={},items=[];d.tokens.forEach(t=>{const id=uid
     g.ms.forEach(m=>{const a=m.ft[0],b=m.ft[m.ft.length-1];
       if(m.w){const id=map[m.w];st.p[id]=r2(b);if(m.ft.length>2){const mid=m.dense[Math.floor(m.dense.length/2)];st.c[id]=r2([2*mid[0]-.5*a[0]-.5*b[0],2*mid[1]-.5*a[1]-.5*b[1]])}if(m.k==='back')st.s[id]='back'}
       if(m.pk)st.p[map[m.pk]]=r2(m.w?[b[0]-1.2,b[1]+1.2]:b)});return st});
-  return{half:true,items,anim:steps.length?{si:0,scen:[{id:'sc-'+uid(),name:'Scénario A',steps}]}:null}}
+  return{half:!d.full,items,anim:steps.length?{si:0,scen:[{id:'sc-'+uid(),name:'Scénario A',steps}]}:null}}
 function libToBoard(d){if(!d)return;hbSnap();HB.editing=null;hbLoad(d.board||drillToBoard(d));setMode('home');hbChanged();
   toast(hbAnimOn()?`${d.title} : ${hbN()} étapes. Jouez, modifiez ou ajoutez une variante.`:'Exercice placé sur le tableau : '+d.title)}
 
