@@ -379,6 +379,13 @@ button{cursor:pointer}
 .lib-tabs button{font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase;padding:7px 16px}
 .lib-tag{--c:#6B4FA8}
 .lib-acts .btn svg{width:15px;height:15px}
+.lib-acts .lib-del{margin-left:auto}
+.lib-gone{margin-top:22px;border-top:1px solid var(--line);padding-top:12px;max-width:640px}
+.lib-gone summary{cursor:pointer;font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.lib-gone p{margin:8px 0}
+.lib-gone-list{display:flex;flex-direction:column;gap:6px}
+.lib-gone-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface)}
+.lib-gone-row span{min-width:0;font-weight:600}
 .lib-empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:28px 22px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-width:640px}
 .lib-empty h3{margin:0;font-family:var(--f-display);font-size:24px;text-transform:uppercase}
 .lib-empty p{margin:0;color:var(--ink-2);line-height:1.5}
@@ -1651,7 +1658,7 @@ function trPartial(m,f){if(f>=1)return m.dense;const r=trAt(m,f);return m.dense.
 
 /* état et sauvegarde */
 const TR={pi:0,di:null,t:0,playing:false,speed:1,last:0,rest:true,tool:null,color:'#FFD23F',draft:null,R:null,raf:0,textAt:null};
-let TRS={notes:{},annots:{},meta:{},plans:{},vids:{}};
+let TRS={notes:{},annots:{},meta:{},plans:{},vids:{},hide:{}};
 function trLoad(){try{const o=JSON.parse(localStorage.getItem('bvh:entrainements')||'null');if(o&&typeof o==='object')TRS=Object.assign(TRS,o)}catch(e){}}
 let trSaveT;function trSave(){clearTimeout(trSaveT);trSaveT=setTimeout(()=>{try{localStorage.setItem('bvh:entrainements',JSON.stringify(TRS))}catch(e){toast('Sauvegarde des notes impossible sur cet appareil')}syncSoon()},400)}
 const trPrat=()=>PRATIQUES[TR.pi];
@@ -2259,8 +2266,9 @@ function crList(){const box=$('#crMine');if(!box)return;
   $$('[data-cre]',box).forEach(b=>b.onclick=()=>{const d=MES.defs.find(x=>x.id===b.dataset.cre);if(!d)return;hbSnap();hbLoad(d.board||{half:true,items:[]});HB.editing={id:d.id,title:d.title};hbPersist();crFill(d);
     setMode('home');toast('Modifiez le schéma, puis « Retour à la fiche » pour enregistrer')});
   $$('[data-cro]',box).forEach(b=>b.onclick=()=>libOpen(b.dataset.cro,PRATIQUES.indexOf(MES.C)));
-  $$('[data-crd]',box).forEach(b=>b.onclick=()=>armConfirm(b,()=>{MES.defs=MES.defs.filter(x=>x.id!==b.dataset.crd);mesStore();mesSync();
-    if(HB.editing&&HB.editing.id===b.dataset.crd){HB.editing=null;crFill(null)}if(TR_BYID[TR.di]==null||!PRATIQUES[TR.pi].items.some(x=>x.id===TR.di)){TR.pi=0;TR.di=trItems(PRATIQUES[0]).find(x=>!x.pause).id}crList()},'?'))}
+  $$('[data-crd]',box).forEach(b=>b.onclick=()=>armConfirm(b,()=>{mesDelete(b.dataset.crd);crList()},'?'))}
+function mesDelete(id){MES.defs=MES.defs.filter(x=>x.id!==id);mesStore();mesSync();
+  if(HB.editing&&HB.editing.id===id){HB.editing=null;crFill(null)}if(TR_BYID[TR.di]==null||!PRATIQUES[TR.pi].items.some(x=>x.id===TR.di)){TR.pi=0;TR.di=trItems(PRATIQUES[0]).find(x=>!x.pause).id}}
 function crFromBoard(title,lib){if(!hbToks().length&&!HB.items.length)return toast('Le tableau est vide : dessinez d\'abord l\'exercice');
   HB.editing=null;crFill(null);const f=$('#crForm');if(title)f.elements.title.value=title;if(lib){f.elements.lib.value=lib;if(lib==='skills')f.elements.cat.value='patin'}hbAnimUI();setMode('create');
   setTimeout(()=>{const t=$('#crTitle');t.focus();t.scrollIntoView({block:'center'})},60);
@@ -2274,7 +2282,9 @@ function crInit(){mesLoad();mesSync();
 /* ================= librairie de drills ================= */
 const LIB={cat:'',q:'',tab:'drills'};
 const LIB_CHIPS=[['','Tous'],['patin','Patin'],['rondelle','Rondelle'],['collectif','Collectif'],['tag:5c4','5 c 4'],['recup','Retour au calme']];
-function libItems(){const seen=new Set(),out=[];PRATIQUES.forEach((p,pi)=>p.items.forEach(d=>{if(d.pause||seen.has(d.id))return;seen.add(d.id);out.push({d,pi})}));return out}
+/* drills retirés de la librairie (fournis avec l'app) : TRS.hide {id: date}; les exercices créés sont supprimés pour de bon */
+const libHidden=id=>!!(TRS.hide&&TRS.hide[id]);
+function libItems(all){const seen=new Set(),out=[];PRATIQUES.forEach((p,pi)=>p.items.forEach(d=>{if(d.pause||seen.has(d.id)||(!all&&libHidden(d.id)))return;seen.add(d.id);out.push({d,pi})}));return out}
 function libMatch(d){if(!LIB.cat)return true;return LIB.cat.startsWith('tag:')?d.tag===LIB.cat.slice(4):d.cat===LIB.cat}
 /* vidéos d'un exercice : fichiers importés dans la fiche, puis séquence et vidéos YouTube */
 async function libVidIds(){const ids=new Set();try{const db=await trDB();await new Promise(res=>{const rq=db.transaction('media').objectStore('media').openCursor();
@@ -2290,18 +2300,22 @@ function libCard({d,pi}){const cat=TR_CAT[d.cat];return `<article class="lib-car
   <div class="lib-body"><div class="lib-meta"><span class="row" style="gap:4px"><span class="tr-cat" style="--c:${cat[1]}">${cat[0]}</span>${d.tag==='5c4'?'<span class="tr-cat lib-tag">5 c 4</span>':''}</span><span class="t">${d.start!=null&&!PRATIQUES[pi].kind?(d.end-d.start)+' min':esc(d.dur||'')}</span></div>
   <h3>${esc(d.title)}</h3><p class="muted">${esc(d.sub)} · ${esc(PRATIQUES[pi].name)}</p>
   <div class="lib-acts"><button class="btn sm primary" data-libo="${d.id}" data-pi="${pi}">Ouvrir la fiche</button>
-  <button class="btn sm" data-libv="${d.id}"${libHasYt(d)?'':' hidden'}><svg viewBox="0 0 24 24"><path d="M4 7h11v10H4zM15 10l5-3v10l-5-3"/></svg>Vidéo</button></div></div></article>`}
+  <button class="btn sm" data-libv="${d.id}"${libHasYt(d)?'':' hidden'}><svg viewBox="0 0 24 24"><path d="M4 7h11v10H4zM15 10l5-3v10l-5-3"/></svg>Vidéo</button>
+  <button class="btn sm danger lib-del" data-libdel="${d.id}" data-pi="${pi}" title="Supprimer de la librairie" aria-label="Supprimer « ${esc(d.title)} » de la librairie"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button></div></div></article>`}
 function libRender(){const all=libItems();const q=LIB.q.toLowerCase();const isS=LIB.tab==='skills';
   const pool=all.filter(({d})=>isS?d.lib==='skills':d.lib!=='skills');
   const list=pool.filter(({d})=>libMatch(d)&&(!q||(d.title+' '+d.sub+' '+(d.org||'')).toLowerCase().includes(q)));
   const v=$('#libView');
+  const gone=libItems(true).filter(({d})=>libHidden(d.id)&&(isS?d.lib==='skills':d.lib!=='skills'));
   v.innerHTML=`<div class="lib-wrap"><div class="lib-head"><div><h2 class="lib-title">Librairie de drills</h2>
     <div class="seg lib-tabs" role="tablist"><button role="tab" data-libt="drills" aria-selected="${!isS}" class="${isS?'':'active'}">Drills</button><button role="tab" data-libt="skills" aria-selected="${isS}" class="${isS?'active':''}">Skills</button></div></div>
     ${pool.length?`<input class="inp lib-q" id="libQ" placeholder="Rechercher ${isS?'un skill':'un exercice'}" value="${esc(LIB.q)}" autocomplete="off">`:''}</div>
     ${isS?`<p class="muted">Exercices axés sur la technique individuelle, créés manuellement.</p>`:`<p class="muted">${pool.length} exercices · touchez le schéma pour l'ouvrir sur le tableau.</p>`}
     ${pool.length?`<div class="chips">${LIB_CHIPS.filter(([k])=>!k||pool.some(({d})=>k.startsWith('tag:')?d.tag===k.slice(4):d.cat===k)).map(([k,n])=>`<button class="chip${LIB.cat===k?' active':''}" data-libc="${k}">${esc(n)}</button>`).join('')}</div>`:''}
     ${pool.length?`<div class="lib-grid">${list.map(libCard).join('')||'<p class="muted">Aucun exercice pour ce filtre.</p>'}</div>`
-      :`<div class="lib-empty"><h3>Aucun skill pour l'instant</h3><p>Dessine l'exercice sur le tableau, puis ajoute-le ici avec sa fiche (bouton ci-dessous, ou « + Ajouter aux Skills » dans les tableaux enregistrés). Maniement, tir, patin, feintes : chacun aura son schéma, ses consignes et sa vidéo.</p><button class="btn primary" id="libToCreate">Ajouter le tableau actuel aux Skills</button></div>`}</div>`;
+      :`<div class="lib-empty"><h3>${isS?'Aucun skill pour l\'instant':'Aucun drill dans la librairie'}</h3><p>Dessine l'exercice sur le tableau, puis ajoute-le ici avec sa fiche (bouton ci-dessous, ou « + Ajouter aux Skills » dans les tableaux enregistrés). Maniement, tir, patin, feintes : chacun aura son schéma, ses consignes et sa vidéo.</p><button class="btn primary" id="libToCreate">Ajouter le tableau actuel aux Skills</button></div>`}
+    ${gone.length?`<details class="lib-gone"${LIB.gone?' open':''}><summary>Drills retirés de la librairie (${gone.length})</summary><p class="muted">Ils restent dans les pratiques où ils sont prévus. Touchez « Remettre » pour les retrouver dans la librairie.</p>
+      <div class="lib-gone-list">${gone.map(({d})=>`<div class="lib-gone-row"><span>${esc(d.title)}</span><button class="btn sm" data-libres="${d.id}">Remettre</button></div>`).join('')}</div></details>`:''}</div>`;
   const qi=$('#libQ');if(qi)qi.oninput=e=>{LIB.q=e.target.value;const pos=e.target.selectionStart;libRender();const n=$('#libQ');n.focus();n.setSelectionRange(pos,pos)};
   $$('[data-libt]',v).forEach(b=>b.onclick=()=>{if(LIB.tab===b.dataset.libt)return;LIB.tab=b.dataset.libt;LIB.cat='';LIB.q='';libRender()});
   const tc=$('#libToCreate');if(tc)tc.onclick=()=>{if(hbToks().length||HB.items.length)crFromBoard('','skills');else{setMode('create');$('#crForm').elements.lib.value='skills'}};
@@ -2309,8 +2323,14 @@ function libRender(){const all=libItems();const q=LIB.q.toLowerCase();const isS=
   $$('[data-libo]',v).forEach(b=>b.onclick=()=>libOpen(b.dataset.libo,+b.dataset.pi));
   $$('[data-libb]',v).forEach(b=>b.onclick=()=>libToBoard(TR_BYID[b.dataset.libb]));
   $$('[data-libv]',v).forEach(b=>b.onclick=()=>libVideo(TR_BYID[b.dataset.libv]));
+  $$('[data-libdel]',v).forEach(b=>b.onclick=()=>armConfirm(b,()=>libDelete(b.dataset.libdel,+b.dataset.pi),'Supprimer ?'));
+  $$('[data-libres]',v).forEach(b=>b.onclick=()=>{delete TRS.hide[b.dataset.libres];trSave();LIB.gone=true;libRender();toast('Drill remis dans la librairie')});
+  const gd=v.querySelector('.lib-gone');if(gd)gd.ontoggle=()=>{LIB.gone=gd.open};
   libVidIds().then(ids=>{if(MODE!=='lib')return;ids.forEach(id=>{const b=v.querySelector(`[data-libv="${id}"]`);if(b)b.hidden=false})});
   requestAnimationFrame(()=>$$('[data-libth]',v).forEach(cv=>drawDrillThumb(cv,TR_BYID[cv.dataset.libth])))}
+function libDelete(id,pi){const d=TR_BYID[id];if(!d)return;
+  if(PRATIQUES[pi]===MES.C){mesDelete(id);libRender();toast('« '+d.title+' » supprimé');return}
+  if(!TRS.hide)TRS.hide={};TRS.hide[id]=new Date().toISOString().slice(0,10);trSave();libRender();toast('« '+d.title+' » retiré de la librairie')}
 /* lecteur vidéo de la librairie */
 async function libVideo(d){if(!d)return;const files=(await trMediaList(d.id)).filter(m=>String(m.type).startsWith('video'));const src=[];
   files.forEach(m=>src.push({kind:'file',m,label:m.name,sub:'Vidéo importée'}));
@@ -2395,13 +2415,13 @@ async function syRefresh(){const s=SY.cfg.session;if(!s)throw new Error('Non con
   try{syKeep(await syFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:s.refresh_token})},false))}
   catch(e){if(!e.net){SY.cfg.session=null;sySave();syUI()}throw e}}
 /* données locales sous forme de dictionnaires par identifiant */
-function syLocal(){const T=TRS||{};return{trs:{notes:T.notes||{},annots:T.annots||{},meta:T.meta||{},plans:T.plans||{},vids:T.vids||{}},
+function syLocal(){const T=TRS||{};return{trs:{notes:T.notes||{},annots:T.annots||{},meta:T.meta||{},plans:T.plans||{},vids:T.vids||{},hide:T.hide||{}},
   mes:Object.fromEntries(MES.defs.map(d=>[d.id,d])),tab:Object.fromEntries(hbList().map(t=>[t.id,t]))}}
 const syEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function syM3(b,l,r){b=b||{};l=l||{};r=r||{};const o={};new Set([...Object.keys(l),...Object.keys(r),...Object.keys(b)]).forEach(k=>{const v=syEq(l[k],b[k])?r[k]:l[k];if(v!==undefined)o[k]=v});return o}
-const SY_TRS=['notes','annots','meta','plans','vids'];
+const SY_TRS=['notes','annots','meta','plans','vids','hide'];
 function syMerge(B,L,R){const M={trs:{},mes:syM3(B.mes,L.mes,R.mes),tab:syM3(B.tab,L.tab,R.tab)};SY_TRS.forEach(k=>M.trs[k]=syM3((B.trs||{})[k],L.trs[k],(R.trs||{})[k]));return M}
-function syApply(M){TRS=Object.assign({notes:{},annots:{},meta:{},plans:{},vids:{}},M.trs);try{localStorage.setItem('bvh:entrainements',JSON.stringify(TRS))}catch(e){}
+function syApply(M){TRS=Object.assign({notes:{},annots:{},meta:{},plans:{},vids:{},hide:{}},M.trs);try{localStorage.setItem('bvh:entrainements',JSON.stringify(TRS))}catch(e){}
   MES.defs=Object.values(M.mes||{});try{localStorage.setItem('bvh:mesdrills',JSON.stringify(MES.defs))}catch(e){}mesSync();
   try{localStorage.setItem('bvh:tableaux',JSON.stringify(Object.values(M.tab||{})))}catch(e){}
   if(!PRATIQUES[TR.pi])TR.pi=0;if(!trItems(trPrat()).some(d=>d.id===TR.di))TR.di=trItems(trPrat()).find(d=>!d.pause).id;
